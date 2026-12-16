@@ -13,11 +13,8 @@ export async function POST(req: NextRequest) {
     if (!booking) {
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
-    if (booking.status !== "confirmed") {
-      return NextResponse.json(
-        { error: `Cannot refund booking with status: ${booking.status}` },
-        { status: 400 },
-      );
+    if (booking.status === "refunded") {
+      return NextResponse.json({ error: "Booking already refunded" }, { status: 400 });
     }
     if (!booking.stripePaymentIntentId) {
       return NextResponse.json(
@@ -27,6 +24,16 @@ export async function POST(req: NextRequest) {
     }
 
     const stripe = getStripe();
+
+    // Trust Stripe payment state over local /tmp status (serverless can be stale)
+    const pi = await stripe.paymentIntents.retrieve(booking.stripePaymentIntentId);
+    if (pi.status !== "succeeded") {
+      return NextResponse.json(
+        { error: `Cannot refund — Stripe payment status is ${pi.status}` },
+        { status: 400 },
+      );
+    }
+
     await stripe.refunds.create({
       payment_intent: booking.stripePaymentIntentId,
     });
