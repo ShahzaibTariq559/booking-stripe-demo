@@ -2,20 +2,20 @@ import { promises as fs } from "fs";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { sendLeadToCrm } from "@/lib/crm";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const LEADS_FILE = path.join(DATA_DIR, "leads.json");
+import { getDataDir } from "@/lib/store-path";
 
 async function saveLeadLocal(lead: Record<string, unknown>) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+  const dir = getDataDir();
+  const leadsFile = path.join(dir, "leads.json");
+  await fs.mkdir(dir, { recursive: true });
   let existing: unknown[] = [];
   try {
-    existing = JSON.parse(await fs.readFile(LEADS_FILE, "utf8")) as unknown[];
+    existing = JSON.parse(await fs.readFile(leadsFile, "utf8")) as unknown[];
   } catch {
     existing = [];
   }
   existing.unshift({ ...lead, createdAt: new Date().toISOString() });
-  await fs.writeFile(LEADS_FILE, JSON.stringify(existing, null, 2), "utf8");
+  await fs.writeFile(leadsFile, JSON.stringify(existing, null, 2), "utf8");
 }
 
 export async function POST(req: NextRequest) {

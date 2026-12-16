@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { getDataDir } from "@/lib/store-path";
 
 export type BookingStatus =
   | "pending_payment"
@@ -25,27 +26,30 @@ export type Booking = {
   updatedAt: string;
 };
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "bookings.json");
+function dataFile(): string {
+  return path.join(getDataDir(), "bookings.json");
+}
 
 async function ensureStore(): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+  const dir = getDataDir();
+  const file = dataFile();
+  await fs.mkdir(dir, { recursive: true });
   try {
-    await fs.access(DATA_FILE);
+    await fs.access(file);
   } catch {
-    await fs.writeFile(DATA_FILE, "[]", "utf8");
+    await fs.writeFile(file, "[]", "utf8");
   }
 }
 
 export async function listBookings(): Promise<Booking[]> {
   await ensureStore();
-  const raw = await fs.readFile(DATA_FILE, "utf8");
+  const raw = await fs.readFile(dataFile(), "utf8");
   return JSON.parse(raw) as Booking[];
 }
 
 async function saveBookings(bookings: Booking[]): Promise<void> {
   await ensureStore();
-  await fs.writeFile(DATA_FILE, JSON.stringify(bookings, null, 2), "utf8");
+  await fs.writeFile(dataFile(), JSON.stringify(bookings, null, 2), "utf8");
 }
 
 export async function createBooking(
