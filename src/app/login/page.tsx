@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { LoginForm } from "@/components/LoginForm";
+import { safeNextPath } from "@/lib/auth";
 
 type Props = { searchParams: Promise<{ next?: string }> };
 
@@ -14,7 +15,7 @@ async function LoginContent({ searchParams }: Props) {
           This demo is protected. Use the main account credentials to continue.
         </p>
       </div>
-      <LoginForm nextPath={nextPath || "/"} />
+      <LoginForm nextPath={safeNextPath(nextPath)} />
     </div>
   );
 }

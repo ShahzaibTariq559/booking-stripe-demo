@@ -2,19 +2,23 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/LogoutButton";
 
 type User = { username: string; name: string };
 
 export function SiteHeaderNav() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      const res = await fetch("/api/auth/me", {
+        cache: "no-store",
+        credentials: "include",
+      });
       if (!res.ok) {
         setUser(null);
         return;
@@ -30,15 +34,19 @@ export function SiteHeaderNav() {
 
   useEffect(() => {
     void refresh();
-  }, [pathname, refresh]);
+  }, [pathname, searchParams, refresh]);
 
   if (!ready) {
     return <span className="text-xs text-slate-400">…</span>;
   }
 
   if (!user) {
+    const next = `${pathname}${searchParams?.toString() ? `?${searchParams}` : ""}`;
     return (
-      <Link href="/login" className="hover:text-sky-700">
+      <Link
+        href={`/login?next=${encodeURIComponent(next)}`}
+        className="hover:text-sky-700"
+      >
         Sign in
       </Link>
     );

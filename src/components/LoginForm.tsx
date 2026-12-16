@@ -3,6 +3,11 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
+function safeNext(nextPath: string): string {
+  if (!nextPath.startsWith("/") || nextPath.startsWith("//")) return "/";
+  return nextPath;
+}
+
 export function LoginForm({ nextPath }: { nextPath: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -23,11 +28,12 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(payload),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Login failed");
-      router.replace(nextPath.startsWith("/") ? nextPath : "/");
+      router.replace(safeNext(nextPath));
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");

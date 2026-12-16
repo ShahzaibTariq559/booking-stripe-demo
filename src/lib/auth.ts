@@ -16,6 +16,20 @@ function getSecret() {
   return new TextEncoder().encode(secret);
 }
 
+/** Shared cookie options — must match on login AND logout. */
+export function sessionCookieOptions(maxAge: number) {
+  // Stripe Checkout returns via cross-site redirect. SameSite=None is required on Vercel
+  // so the session survives payment and later Admin navigation.
+  const onVercel = Boolean(process.env.VERCEL);
+  return {
+    httpOnly: true,
+    path: "/",
+    maxAge,
+    sameSite: (onVercel ? "none" : "lax") as "none" | "lax",
+    secure: onVercel || process.env.NODE_ENV === "production",
+  };
+}
+
 export function getMainUser(): { username: string; password: string; name: string } {
   return {
     username: process.env.AUTH_USERNAME || "shahzaib",
@@ -57,4 +71,10 @@ export function validateCredentials(username: string, password: string): Session
     return { username: main.username, name: main.name };
   }
   return null;
+}
+
+/** Only allow relative in-app redirects (open-redirect safe). */
+export function safeNextPath(next: string | null | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/";
+  return next;
 }

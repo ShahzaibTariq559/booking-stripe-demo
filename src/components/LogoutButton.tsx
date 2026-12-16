@@ -10,7 +10,10 @@ export function LogoutButton({ onLoggedOut }: { onLoggedOut?: () => void }) {
   async function logout() {
     setLoading(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
       onLoggedOut?.();
       router.replace("/login");
       router.refresh();

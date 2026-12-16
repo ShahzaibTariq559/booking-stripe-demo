@@ -63,6 +63,8 @@ export async function POST(req: NextRequest) {
       metadata: {
         bookingId: booking.id,
         offerId: offer.id,
+        offerTitle: offer.title,
+        customerName,
         date,
         guests: String(guests),
       },

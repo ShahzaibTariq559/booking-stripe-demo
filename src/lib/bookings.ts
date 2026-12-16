@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { getDataDir } from "@/lib/store-path";
+import { getStripe } from "@/lib/stripe";
 
 export type BookingStatus =
   | "pending_payment"
@@ -26,6 +27,16 @@ export type Booking = {
   updatedAt: string;
 };
 
+type GlobalBookingStore = {
+  __bookingDemoStore?: Map<string, Booking>;
+};
+
+function memory(): Map<string, Booking> {
+  const g = globalThis as unknown as GlobalBookingStore;
+  if (!g.__bookingDemoStore) g.__bookingDemoStore = new Map();
+  return g.__bookingDemoStore;
+}
+
 function dataFile(): string {
   return path.join(getDataDir(), "bookings.json");
 }
@@ -41,15 +52,101 @@ async function ensureStore(): Promise<void> {
   }
 }
 
-export async function listBookings(): Promise<Booking[]> {
-  await ensureStore();
-  const raw = await fs.readFile(dataFile(), "utf8");
-  return JSON.parse(raw) as Booking[];
+async function readFileBookings(): Promise<Booking[]> {
+  try {
+    await ensureStore();
+    const raw = await fs.readFile(dataFile(), "utf8");
+    return JSON.parse(raw) as Booking[];
+  } catch {
+    return [];
+  }
 }
 
-async function saveBookings(bookings: Booking[]): Promise<void> {
-  await ensureStore();
-  await fs.writeFile(dataFile(), JSON.stringify(bookings, null, 2), "utf8");
+async function persistAll(bookings: Booking[]): Promise<void> {
+  const store = memory();
+  store.clear();
+  for (const b of bookings) store.set(b.id, b);
+  try {
+    await ensureStore();
+    await fs.writeFile(dataFile(), JSON.stringify(bookings, null, 2), "utf8");
+  } catch {
+    // /tmp can fail on some hosts; memory still holds the data for this isolate
+  }
+}
+
+function upsertMemory(booking: Booking): void {
+  memory().set(booking.id, booking);
+}
+
+/** Pull paid Checkout Sessions from Stripe so Admin works across serverless isolates. */
+async function syncFromStripe(): Promise<void> {
+  try {
+    const stripe = getStripe();
+    const sessions = await stripe.checkout.sessions.list({ limit: 25 });
+    const now = new Date().toISOString();
+
+    for (const session of sessions.data) {
+      const bookingId = session.metadata?.bookingId;
+      if (!bookingId) continue;
+
+      const existing = memory().get(bookingId);
+      const paymentIntentId =
+        typeof session.payment_intent === "string"
+          ? session.payment_intent
+          : session.payment_intent?.id;
+
+      let status: BookingStatus = existing?.status ?? "pending_payment";
+      if (session.payment_status === "paid") status = "confirmed";
+      if (session.status === "expired") status = "cancelled";
+
+      // Keep refunded if we already marked it
+      if (existing?.status === "refunded") status = "refunded";
+
+      const booking: Booking = {
+        id: bookingId,
+        offerId: session.metadata?.offerId || existing?.offerId || "unknown",
+        offerTitle:
+          session.metadata?.offerTitle ||
+          existing?.offerTitle ||
+          session.metadata?.offerId ||
+          "Booking",
+        customerName:
+          session.metadata?.customerName ||
+          existing?.customerName ||
+          session.customer_details?.name ||
+          "Customer",
+        customerEmail:
+          existing?.customerEmail ||
+          session.customer_details?.email ||
+          session.customer_email ||
+          "",
+        date: session.metadata?.date || existing?.date || now.slice(0, 10),
+        guests: Number(session.metadata?.guests || existing?.guests || 1),
+        amountCents: session.amount_total ?? existing?.amountCents ?? 0,
+        currency: session.currency || existing?.currency || "eur",
+        status,
+        stripeSessionId: session.id,
+        stripePaymentIntentId: paymentIntentId || existing?.stripePaymentIntentId,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      };
+
+      upsertMemory(booking);
+    }
+
+    await persistAll(Array.from(memory().values()));
+  } catch {
+    // Stripe sync is best-effort; local memory/file still used
+  }
+}
+
+export async function listBookings(): Promise<Booking[]> {
+  const fromFile = await readFileBookings();
+  for (const b of fromFile) upsertMemory(b);
+  await syncFromStripe();
+  return Array.from(memory().values()).sort((a, b) =>
+    a.createdAt < b.createdAt ? 1 : -1,
+  );
 }
 
 export async function createBooking(
@@ -57,7 +154,9 @@ export async function createBooking(
     status?: BookingStatus;
   },
 ): Promise<Booking> {
-  const bookings = await listBookings();
+  const fromFile = await readFileBookings();
+  for (const b of fromFile) upsertMemory(b);
+
   const now = new Date().toISOString();
   const booking: Booking = {
     ...input,
@@ -66,51 +165,88 @@ export async function createBooking(
     createdAt: now,
     updatedAt: now,
   };
-  bookings.unshift(booking);
-  await saveBookings(bookings);
+  upsertMemory(booking);
+  await persistAll(Array.from(memory().values()));
   return booking;
 }
 
 export async function getBooking(id: string): Promise<Booking | undefined> {
-  const bookings = await listBookings();
-  return bookings.find((b) => b.id === id);
+  const fromFile = await readFileBookings();
+  for (const b of fromFile) upsertMemory(b);
+  return memory().get(id);
 }
 
 export async function getBookingBySessionId(
   sessionId: string,
 ): Promise<Booking | undefined> {
-  const bookings = await listBookings();
-  return bookings.find((b) => b.stripeSessionId === sessionId);
+  const fromFile = await readFileBookings();
+  for (const b of fromFile) upsertMemory(b);
+  for (const b of memory().values()) {
+    if (b.stripeSessionId === sessionId) return b;
+  }
+  // Recover from Stripe if this isolate never saw the booking
+  try {
+    const stripe = getStripe();
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const bookingId = session.metadata?.bookingId;
+    if (!bookingId) return undefined;
+
+    const paymentIntentId =
+      typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent?.id;
+
+    const booking: Booking = {
+      id: bookingId,
+      offerId: session.metadata?.offerId || "unknown",
+      offerTitle: session.metadata?.offerTitle || session.metadata?.offerId || "Booking",
+      customerName:
+        session.metadata?.customerName ||
+        session.customer_details?.name ||
+        "Customer",
+      customerEmail:
+        session.customer_details?.email || session.customer_email || "",
+      date: session.metadata?.date || new Date().toISOString().slice(0, 10),
+      guests: Number(session.metadata?.guests || 1),
+      amountCents: session.amount_total ?? 0,
+      currency: session.currency || "eur",
+      status: session.payment_status === "paid" ? "confirmed" : "pending_payment",
+      stripeSessionId: session.id,
+      stripePaymentIntentId: paymentIntentId,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    upsertMemory(booking);
+    await persistAll(Array.from(memory().values()));
+    return booking;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function updateBooking(
   id: string,
   patch: Partial<Booking>,
 ): Promise<Booking | undefined> {
-  const bookings = await listBookings();
-  const idx = bookings.findIndex((b) => b.id === id);
-  if (idx === -1) return undefined;
-  bookings[idx] = {
-    ...bookings[idx],
+  const fromFile = await readFileBookings();
+  for (const b of fromFile) upsertMemory(b);
+  const current = memory().get(id);
+  if (!current) return undefined;
+  const updated: Booking = {
+    ...current,
     ...patch,
     updatedAt: new Date().toISOString(),
   };
-  await saveBookings(bookings);
-  return bookings[idx];
+  upsertMemory(updated);
+  await persistAll(Array.from(memory().values()));
+  return updated;
 }
 
 export async function updateBookingBySessionId(
   sessionId: string,
   patch: Partial<Booking>,
 ): Promise<Booking | undefined> {
-  const bookings = await listBookings();
-  const idx = bookings.findIndex((b) => b.stripeSessionId === sessionId);
-  if (idx === -1) return undefined;
-  bookings[idx] = {
-    ...bookings[idx],
-    ...patch,
-    updatedAt: new Date().toISOString(),
-  };
-  await saveBookings(bookings);
-  return bookings[idx];
+  const booking = await getBookingBySessionId(sessionId);
+  if (!booking) return undefined;
+  return updateBooking(booking.id, patch);
 }

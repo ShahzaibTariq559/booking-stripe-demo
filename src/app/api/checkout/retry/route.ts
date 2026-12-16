@@ -43,6 +43,8 @@ export async function GET(req: NextRequest) {
       metadata: {
         bookingId: booking.id,
         offerId: offer.id,
+        offerTitle: offer.title,
+        customerName: booking.customerName,
         date: booking.date,
         guests: String(booking.guests),
       },

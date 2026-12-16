@@ -51,6 +51,7 @@ export function BookingForm({ offerId, maxGuests, priceCents, currency }: Props)
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(payload),
       });
       const data = (await res.json()) as { url?: string; error?: string };
