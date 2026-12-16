@@ -3,6 +3,8 @@ import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 
 const PUBLIC_PATHS = [
   "/login",
+  "/success",
+  "/cancel",
   "/api/auth/login",
   "/api/auth/me",
   "/api/auth/logout",

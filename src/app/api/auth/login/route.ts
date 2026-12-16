@@ -18,10 +18,13 @@ export async function POST(req: NextRequest) {
 
     const token = await createSessionToken(user);
     const res = NextResponse.json({ ok: true, user });
+    // On Vercel, Stripe Checkout is a cross-site redirect back to /success.
+    // SameSite=None keeps the session cookie so the user is not forced to login again.
+    const onVercel = Boolean(process.env.VERCEL);
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      sameSite: onVercel ? "none" : "lax",
+      secure: onVercel || process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });
