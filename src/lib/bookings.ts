@@ -78,7 +78,7 @@ function upsertMemory(booking: Booking): void {
   memory().set(booking.id, booking);
 }
 
-const DEFAULT_SYNC_AFTER = 1797409101;
+const DEFAULT_SYNC_AFTER = 1797427700;
 
 /** Pull paid Checkout Sessions from Stripe so Admin works across serverless isolates. */
 async function syncFromStripe(): Promise<void> {

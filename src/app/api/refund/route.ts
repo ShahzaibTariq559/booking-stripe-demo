@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
     if (booking.status === "refunded") {
-      return NextResponse.json({ error: "Booking already refunded" }, { status: 400 });
+      return NextResponse.json({ ok: true, booking });
     }
     if (!booking.stripePaymentIntentId) {
       return NextResponse.json(
@@ -24,9 +24,25 @@ export async function POST(req: NextRequest) {
     }
 
     const stripe = getStripe();
+    const pi = await stripe.paymentIntents.retrieve(
+      booking.stripePaymentIntentId,
+      { expand: ["latest_charge"] },
+    );
 
-    // Trust Stripe payment state over local /tmp status (serverless can be stale)
-    const pi = await stripe.paymentIntents.retrieve(booking.stripePaymentIntentId);
+    const charge =
+      typeof pi.latest_charge === "object" && pi.latest_charge
+        ? pi.latest_charge
+        : null;
+    const alreadyRefunded =
+      charge?.refunded === true ||
+      (typeof charge?.amount_refunded === "number" &&
+        charge.amount_refunded >= (pi.amount_received || pi.amount || 0));
+
+    if (alreadyRefunded) {
+      const updated = await updateBooking(booking.id, { status: "refunded" });
+      return NextResponse.json({ ok: true, booking: updated });
+    }
+
     if (pi.status !== "succeeded") {
       return NextResponse.json(
         { error: `Cannot refund — Stripe payment status is ${pi.status}` },
@@ -34,9 +50,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await stripe.refunds.create({
-      payment_intent: booking.stripePaymentIntentId,
-    });
+    try {
+      await stripe.refunds.create({
+        payment_intent: booking.stripePaymentIntentId,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Refund failed";
+      // Idempotent: treat Stripe "already refunded" as success for the demo
+      if (/already been refunded/i.test(message)) {
+        const updated = await updateBooking(booking.id, { status: "refunded" });
+        return NextResponse.json({ ok: true, booking: updated });
+      }
+      throw err;
+    }
 
     const updated = await updateBooking(booking.id, { status: "refunded" });
     return NextResponse.json({ ok: true, booking: updated });
