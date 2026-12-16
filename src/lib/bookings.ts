@@ -78,7 +78,7 @@ function upsertMemory(booking: Booking): void {
   memory().set(booking.id, booking);
 }
 
-const DEFAULT_SYNC_AFTER = 1797427700;
+const DEFAULT_SYNC_AFTER = 1797409850;
 
 /** Pull paid Checkout Sessions from Stripe so Admin works across serverless isolates. */
 async function syncFromStripe(): Promise<void> {
@@ -86,9 +86,11 @@ async function syncFromStripe(): Promise<void> {
     const stripe = getStripe();
     const sessions = await stripe.checkout.sessions.list({ limit: 40 });
     const now = new Date().toISOString();
-    const syncAfter = Number(
+    // Never use a future cutoff (bad clocks emptied Admin for every new booking)
+    const rawAfter = Number(
       process.env.BOOKING_SYNC_AFTER ?? DEFAULT_SYNC_AFTER,
     );
+    const syncAfter = Math.min(rawAfter, Math.floor(Date.now() / 1000));
 
     // Rebuild from Stripe only — drop leftover /tmp junk from earlier tests
     const next = new Map<string, Booking>();
