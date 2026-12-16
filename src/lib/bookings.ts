@@ -78,28 +78,42 @@ function upsertMemory(booking: Booking): void {
   memory().set(booking.id, booking);
 }
 
+const DEFAULT_SYNC_AFTER = 1797409101;
+
 /** Pull paid Checkout Sessions from Stripe so Admin works across serverless isolates. */
 async function syncFromStripe(): Promise<void> {
   try {
     const stripe = getStripe();
-    const sessions = await stripe.checkout.sessions.list({ limit: 25 });
+    const sessions = await stripe.checkout.sessions.list({ limit: 40 });
     const now = new Date().toISOString();
+    const syncAfter = Number(
+      process.env.BOOKING_SYNC_AFTER ?? DEFAULT_SYNC_AFTER,
+    );
+
+    // Rebuild from Stripe only — drop leftover /tmp junk from earlier tests
+    const next = new Map<string, Booking>();
 
     for (const session of sessions.data) {
-      const bookingId = session.metadata?.bookingId;
-      if (!bookingId) continue;
+      if (syncAfter && session.created < syncAfter) continue;
 
-      const existing = memory().get(bookingId);
+      const bookingId = session.metadata?.bookingId;
+      const customerName = (
+        session.metadata?.customerName ||
+        session.customer_details?.name ||
+        ""
+      ).trim();
+
+      // Skip abandoned / incomplete checkouts — they look messy in Admin
+      if (!bookingId || !customerName) continue;
+      if (session.payment_status !== "paid") continue;
+
+      const existing = memory().get(bookingId) ?? next.get(bookingId);
       const paymentIntentId =
         typeof session.payment_intent === "string"
           ? session.payment_intent
           : session.payment_intent?.id;
 
-      let status: BookingStatus = existing?.status ?? "pending_payment";
-      if (session.payment_status === "paid") status = "confirmed";
-      if (session.status === "expired") status = "cancelled";
-
-      // Keep refunded if we already marked it
+      let status: BookingStatus = "confirmed";
       if (existing?.status === "refunded") status = "refunded";
 
       const booking: Booking = {
@@ -110,11 +124,7 @@ async function syncFromStripe(): Promise<void> {
           existing?.offerTitle ||
           session.metadata?.offerId ||
           "Booking",
-        customerName:
-          session.metadata?.customerName ||
-          existing?.customerName ||
-          session.customer_details?.name ||
-          "Customer",
+        customerName,
         customerEmail:
           existing?.customerEmail ||
           session.customer_details?.email ||
@@ -127,14 +137,16 @@ async function syncFromStripe(): Promise<void> {
         status,
         stripeSessionId: session.id,
         stripePaymentIntentId: paymentIntentId || existing?.stripePaymentIntentId,
-        createdAt: existing?.createdAt || now,
+        createdAt:
+          existing?.createdAt ||
+          new Date(session.created * 1000).toISOString(),
         updatedAt: now,
       };
 
-      upsertMemory(booking);
+      next.set(bookingId, booking);
     }
 
-    await persistAll(Array.from(memory().values()));
+    await persistAll(Array.from(next.values()));
   } catch {
     // Stripe sync is best-effort; local memory/file still used
   }
