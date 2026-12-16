@@ -173,7 +173,12 @@ export async function createBooking(
 export async function getBooking(id: string): Promise<Booking | undefined> {
   const fromFile = await readFileBookings();
   for (const b of fromFile) upsertMemory(b);
-  return memory().get(id);
+  let booking = memory().get(id);
+  if (booking) return booking;
+
+  await syncFromStripe();
+  booking = memory().get(id);
+  return booking;
 }
 
 export async function getBookingBySessionId(
