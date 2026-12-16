@@ -1,27 +1,28 @@
 # Booking + Stripe Demo
 
-Generic booking demo (not client-branded) with:
+Booking demo with:
 
 - Offer selection + booking form
 - Stripe Checkout (test mode)
 - Success / cancel confirmation
 - Webhook handler for paid / failed / expired sessions
 - Admin refund
-- Contact form → CRM webhook (Bitrix24 / HubSpot) or local `data/leads.json`
+- Contact form → HubSpot CRM (contacts sync), with local backup in `data/leads.json`
 
 Built by [Shahzaib Tariq](https://www.linkedin.com/in/shahzaibtariq559/).
 
 ## Setup
 
-1. Copy keys into `.env.local` (already created if you followed the Cursor setup):
+1. Create `.env.local` with:
 
 ```env
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 STRIPE_SECRET_KEY=sk_test_...
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 STRIPE_WEBHOOK_SECRET=
-CRM_WEBHOOK_URL=
-CRM_PROVIDER=bitrix24
+
+CRM_PROVIDER=hubspot
+CRM_HUBSPOT_TOKEN=pat-...
 
 AUTH_USERNAME=shahzaib
 AUTH_PASSWORD=demo

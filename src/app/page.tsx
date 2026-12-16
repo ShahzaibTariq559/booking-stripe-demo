@@ -63,9 +63,8 @@ export default function HomePage() {
         <ul className="mt-2 list-inside list-disc space-y-1">
           <li>
             <Link href="/contact" className="text-sky-700 hover:underline">
-              Contact form → CRM lead
-            </Link>{" "}
-            (Bitrix24 / HubSpot webhook)
+              Contact form → HubSpot CRM
+            </Link>
           </li>
           <li>
             <Link href="/admin" className="text-sky-700 hover:underline">

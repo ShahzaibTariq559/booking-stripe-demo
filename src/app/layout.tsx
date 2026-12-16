@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Booking + Stripe Demo | Shahzaib Tariq",
   description:
-    "Generic booking flow with Stripe Checkout, webhooks, refunds, and CRM lead capture.",
+    "Booking flow with Stripe Checkout, webhooks, refunds, and HubSpot CRM lead capture.",
 };
 
 export default function RootLayout({

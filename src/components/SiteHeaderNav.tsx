@@ -50,7 +50,7 @@ export function SiteHeaderNav() {
         Offers
       </Link>
       <Link href="/contact" className="hover:text-sky-700">
-        Contact / CRM
+        Contact
       </Link>
       <Link href="/admin" className="hover:text-sky-700">
         Admin

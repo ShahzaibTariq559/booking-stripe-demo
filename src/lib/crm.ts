@@ -8,9 +8,8 @@ export type LeadPayload = {
 
 /**
  * Sends a lead to CRM.
- * - hubspot: uses Private App token (CRM_HUBSPOT_TOKEN) → Contacts API
- * - bitrix24: posts to inbound webhook URL (CRM_WEBHOOK_URL) — needs paid/trial REST
- * - generic: POST JSON to CRM_WEBHOOK_URL
+ * - hubspot (default): Service Key / token (CRM_HUBSPOT_TOKEN) → Contacts API
+ * - bitrix24 / generic: optional POST to CRM_WEBHOOK_URL
  */
 export async function sendLeadToCrm(lead: LeadPayload): Promise<{
   ok: boolean;

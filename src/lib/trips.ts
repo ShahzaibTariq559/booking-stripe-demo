@@ -8,7 +8,7 @@ export type Offer = {
   currency: string;
 };
 
-/** Sample bookable offers for the demo (generic — not client-specific). */
+/** Sample bookable offers for the demo. */
 export const OFFERS: Offer[] = [
   {
     id: "standard-session",
