@@ -3,8 +3,6 @@ import type Stripe from "stripe";
 import { updateBooking, updateBookingBySessionId } from "@/lib/bookings";
 import { getStripe } from "@/lib/stripe";
 
-export const runtime = "nodejs";
-
 export async function POST(req: NextRequest) {
   const stripe = getStripe();
   const signature = req.headers.get("stripe-signature");
